@@ -1,5 +1,5 @@
 package:
-    name: transistor
+    name: transistor-git
     type: aur
     url: https://aur.archlinux.org/packages/transistor-git
     source: https://gitlab.com/driglu4it/transistor
