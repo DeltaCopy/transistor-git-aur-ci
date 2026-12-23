@@ -100,7 +100,7 @@ jobs:
 
           chown -R builduser:builduser ${{ env.BUILD_DIR }}
 
-          cp ${{ env.BUILD_DIR }}/PKGBUILD ${{ env.BUILD_DIR }}/PKGBUILD $GITHUB_WORKSPACE
+          cp ${{ env.BUILD_DIR }}/PKGBUILD ${{ env.BUILD_DIR }}/.SRCINFO $GITHUB_WORKSPACE
 
           git config --global --add safe.directory $GITHUB_WORKSPACE
 
