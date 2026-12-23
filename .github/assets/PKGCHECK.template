@@ -1,0 +1,8 @@
+package:
+    name: transistor
+    type: aur
+    url: https://aur.archlinux.org/packages/transistor-git
+    source: https://gitlab.com/driglu4it/transistor
+    version: $version
+    update-required: $update-required
+    last-checked: $last-checked
