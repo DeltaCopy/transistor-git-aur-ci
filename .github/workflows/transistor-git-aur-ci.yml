@@ -1,8 +1,6 @@
 # Build Transitor and publish release
 name: Transistor Git AUR CI
-on:
-  schedule:
-    - cron: "0 00 * * *" # At 00:00 daily
+on: workflow_dispatch
 env:
   AUR_TRANSISTOR_REPO: https://aur.archlinux.org/transistor-git.git
   BUILD_DIR: /tmp/transistor-git
@@ -38,52 +36,22 @@ jobs:
             exit 1
           fi
 
-      - name: Checkout local
-        uses: actions/checkout@v6.0.2
-        with:
-          repository: ${{ github.repository }}
-
-      - name: Update README
-        run: |
-          echo ${{ steps.step_version.outputs.VERSION }}
-          cat << EOF > README.md
-            # transistor-git-aur-ci
-
-            Scheduled pipeline to publish updated PKGBUILD for transistor-git AUR package.
-
-            Upstream repository: https://gitlab.com/driglu4it/transistor
-
-            AUR package: https://aur.archlinux.org/packages/transistor-git
-
-            [![Transistor AUR CI](https://github.com/DeltaCopy/transistor-git-aur-ci/actions/workflows/transistor-git-aur-ci.yml/badge.svg)](https://github.com/DeltaCopy/transistor-git-aur-ci/actions/workflows/transistor-git-aur-ci.yml)
-
-            ## Latest version
-            <img src="https://img.shields.io/badge/transistor--git-${{ steps.step_version.outputs.VERSION }}-orange" alt="transistor--git-${{ steps.step_version.outputs.VERSION }}">
-          EOF
-          git config --global user.name $GIT_USER
-          git config --global user.email ecto1@duck.com
-          git add README.md
-          git commit --allow-empty -m "[Transistor GIT AUR CI]: Update version"
-          git push --force -v
   BuildPublish:
     runs-on: ubuntu-latest
     needs: GetLatestVersion
     container: archlinux:latest
     steps:
-      - name: Checkout local
-        uses: actions/checkout@v6.0.2
-        with:
-          repository: ${{ github.repository }}
-          sparse-checkout: .github/assets
-          sparse-checkout-cone-mode: false
-
       - name: System update
         run: pacman -Syu --noconfirm
+
       - name: Install sudo, git and compile dependencies
         run: |
           # openssh required for creating the ssh aur config
           # base-devel includes build dependencies (fakeroot, make, gcc, pkgconf)
           pacman -Syq base-devel openssh git --noconfirm
+
+      - name: Checkout local
+        uses: actions/checkout@v6.0.2
 
       - name: Setup build user
         run: |
@@ -132,6 +100,16 @@ jobs:
 
           chown -R builduser:builduser ${{ env.BUILD_DIR }}
 
+          cp ${{ env.BUILD_DIR }}/PKGBUILD ${{ env.BUILD_DIR }}/PKGBUILD $GITHUB_WORKSPACE
+
+          git config --global --add safe.directory $GITHUB_WORKSPACE
+
+          git config --global user.name $GIT_USER
+          git config --global user.email ecto1@duck.com
+          git add PKGBUILD .SRCINFO
+          git commit --allow-empty -m "[Transistor-git AUR CI]: Update PKGBUILD"
+          git push --force -v
+
       - name: Print pkgbuild & .srcinfo
         run: |
           echo "#############################"
@@ -147,13 +125,39 @@ jobs:
           sudo -u builduser bash -c 'cd ${{ env.BUILD_DIR }}; makepkg -s --noconfirm; test $? -eq 0 && touch /tmp/.transistor-gitbuild'
           echo "TRANSISTOR_GIT_MODIFIED=$(git -C ${{ env.BUILD_DIR }} status -s PKGBUILD | wc -l)" >> "$GITHUB_ENV"
 
-      - name: Publish AUR package transistor-git
-        if: env.TRANSISTOR_GIT_MODIFIED == 1
+      - name: Check update required
         run: |
-          echo "Changes found, publish required."
-          if [ -f  /tmp/.transistor-gitbuild ]; then
-            sudo -u builduser bash -c 'cd ${{ env.BUILD_DIR }}; git remote add aur "ssh://aur@aur.archlinux.org/transistor-git.git"; \
-            git config --global user.name ${{ env.GIT_USER}}
-            git config --global user.email ${{ env.GIT_EMAIL}}
-            git add -fv PKGBUILD .SRCINFO && git commit -m "[GitHub DeltaCopy/transistor-git-aur-ci]: Version ${{ env.RELEASE_VERSION }}" && git push -v aur master'
-          fi
+          case ${{ env.TRANSISTOR_GIT_MODIFIED }} in
+            1)
+              echo "Update required"
+              sed -i "s/\$version/${{ env.RELEASE_VERSION }}/" $GITHUB_WORKSPACE/.github/assets/PKGCHECK.template
+              sed -i "s/\$update-required/true/" $GITHUB_WORKSPACE/.github/assets/PKGCHECK.template
+              sed -i "s/\$last-checked/$(date '+%Y-%m-%d %H:%M:%S')/" $GITHUB_WORKSPACE/.github/assets/PKGCHECK.template
+
+              if [ -f  /tmp/.transistor-gitbuild ]; then
+                sudo -u builduser bash -c 'cd ${{ env.BUILD_DIR }}; git remote add aur "ssh://aur@aur.archlinux.org/transistor-git.git"; \
+                git config --global user.name ${{ env.GIT_USER}}
+                git config --global user.email ${{ env.GIT_EMAIL}}
+                git add -fv PKGBUILD .SRCINFO && git commit -m "[GitHub DeltaCopy/transistor-git-aur-ci]: Version ${{ env.RELEASE_VERSION }}" && git push -v aur master'
+              fi
+
+            ;;
+            0)
+              echo "Update not required"
+              sed -i "s/\$version/${{ env.RELEASE_VERSION }}/" $GITHUB_WORKSPACE/.github/assets/PKGCHECK.template
+              sed -i "s/\$update-required/false/" $GITHUB_WORKSPACE/.github/assets/PKGCHECK.template
+              sed -i "s/\$last-checked/$(date '+%Y-%m-%d %H:%M:%S')/" $GITHUB_WORKSPACE/.github/assets/PKGCHECK.template
+        
+            ;;
+            *)
+              echo "Invalid response"
+              exit 1
+          esac
+
+          cp $GITHUB_WORKSPACE/.github/assets/PKGCHECK.template $GITHUB_WORKSPACE/.pkgcheck.yml
+
+          git config user.name $GIT_USER
+          git config user.email ecto1@duck.com
+          git add $GITHUB_WORKSPACE/.pkgcheck.yml
+          git commit --allow-empty -m "[Transistor-git AUR CI]: Update PKGBUILD"
+          git push --force -v
