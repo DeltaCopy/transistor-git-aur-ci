@@ -1,6 +1,8 @@
 # Build Transitor and publish release
 name: Transistor Git AUR CI
-on: workflow_dispatch
+on:
+  schedule:
+    - cron: "0 00 * * *" # At 00:00 daily
 env:
   AUR_TRANSISTOR_REPO: https://aur.archlinux.org/transistor-git.git
   BUILD_DIR: /tmp/transistor-git
@@ -36,7 +38,7 @@ jobs:
             exit 1
           fi
 
-  BuildPublish:
+  UpdatePackages:
     runs-on: ubuntu-latest
     needs: GetLatestVersion
     container: archlinux:latest
@@ -159,5 +161,5 @@ jobs:
           git config user.name $GIT_USER
           git config user.email ecto1@duck.com
           git add $GITHUB_WORKSPACE/.pkgcheck.yml
-          git commit --allow-empty -m "[Transistor-git AUR CI]: Update PKGBUILD"
+          git commit --allow-empty -m "[Transistor-git AUR CI]: Update .pkgcheck.yml"
           git push --force -v
